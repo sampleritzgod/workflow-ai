@@ -1,7 +1,12 @@
 import { getTenantCorsair } from "@/lib/corsair/tenant";
 import { prisma } from "@/lib/db/prisma";
 import { transformThread } from "@/lib/email/transform";
-import type { EmailMessage, EmailThread } from "@/types/email";
+import {
+  getPendingSuggestionsForThreads,
+  scanThreadsForEventSuggestions,
+} from "@/lib/email/scan-event-suggestions";
+import type { EmailMessage, EmailThread, EventSuggestionSummary } from "@/types/email";
+import type { ParsedEvent } from "@/types/calendar";
 import { extractHeader, extractMessageBody, parseFromHeader } from "@/lib/email/transform";
 
 export async function fetchPriorityThreads(userId: string): Promise<EmailThread[]> {
@@ -38,8 +43,39 @@ export async function fetchPriorityThreads(userId: string): Promise<EmailThread[
     }),
   );
 
-  return enriched
-    .filter((t): t is EmailThread => t !== null)
+  const results = enriched.filter((t): t is EmailThread => t !== null);
+
+  // Scan newly synced threads for calendar-worthy events.
+  await scanThreadsForEventSuggestions(
+    userId,
+    results.map((t) => t.id),
+  );
+
+  const suggestions = await getPendingSuggestionsForThreads(
+    userId,
+    results.map((t) => t.id),
+  );
+  const suggestionMap = new Map(suggestions.map((s) => [s.gmailThreadId, s]));
+
+  return results
+    .map((thread) => {
+      const suggestion = suggestionMap.get(thread.id);
+      if (!suggestion) return thread;
+
+      const draft = suggestion.eventDraft as unknown as ParsedEvent;
+      const summary: EventSuggestionSummary = {
+        id: suggestion.id,
+        confidenceScore: suggestion.confidenceScore,
+        confidenceTier: suggestion.confidenceTier as EventSuggestionSummary["confidenceTier"],
+        title: draft.title,
+        start: draft.start,
+        end: draft.end,
+        location: draft.location,
+        reason: suggestion.reason ?? undefined,
+      };
+
+      return { ...thread, eventSuggestion: summary };
+    })
     .sort((a, b) => b.priorityScore - a.priorityScore);
 }
 

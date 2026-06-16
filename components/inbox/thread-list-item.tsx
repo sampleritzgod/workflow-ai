@@ -1,7 +1,10 @@
+import { Badge } from "@/components/ui/badge";
+import { CalendarPlus } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { cn } from "@/lib/utils";
 import type { EmailThread } from "@/types/email";
 import { PriorityBadge } from "@/components/inbox/priority-badge";
+import { Button } from "@/components/ui/button";
 
 interface ThreadListItemProps {
   thread: EmailThread;
@@ -31,10 +34,33 @@ export function ThreadListItem({ thread, isSelected, onClick }: ThreadListItemPr
         <span className={cn("text-sm truncate", thread.unread && "text-foreground")}>
           {thread.from}
         </span>
-        <span className="text-xs text-muted-foreground shrink-0">{relativeDate}</span>
+        <div className="flex items-center gap-2 shrink-0">
+          <span className="text-xs text-muted-foreground">{relativeDate}</span>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="opacity-70 hover:opacity-100"
+            title="Add to Calendar"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onClick();
+            }}
+          >
+            <CalendarPlus className="h-4 w-4" />
+          </Button>
+        </div>
       </div>
-      <div className="flex items-center gap-2 mb-1">
-        <p className="text-sm truncate flex-1">{thread.subject}</p>
+      <div className="flex items-center gap-2 mb-1 flex-wrap">
+        <p className="text-sm truncate flex-1 min-w-0">{thread.subject}</p>
+        {thread.eventSuggestion && (
+          <Badge
+            variant="secondary"
+            className="shrink-0 text-[10px] uppercase tracking-wide bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/30"
+          >
+            Suggested Event · {thread.eventSuggestion.confidenceScore}
+          </Badge>
+        )}
         <PriorityBadge tier={thread.priorityTier} score={thread.priorityScore} />
       </div>
       <p className="text-xs text-muted-foreground truncate">{thread.snippet}</p>

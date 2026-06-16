@@ -40,7 +40,9 @@ export async function createCalendarEvent(
     attendees?: string[];
   },
 ) {
+  console.log("CREATE_CALENDAR_EVENT: start", { userId, title: event.title, start: event.start, end: event.end });
   const tenant = await getTenantCorsair(userId);
+  console.log("CREATE_CALENDAR_EVENT: got tenant");
 
   const response = await tenant.googlecalendar.api.events.create({
     calendarId: "primary",
@@ -53,6 +55,7 @@ export async function createCalendarEvent(
       attendees: event.attendees?.map((email) => ({ email })),
     },
   });
+  console.log("CREATE_CALENDAR_EVENT: response", { id: response.id, summary: response.summary });
 
   return {
     id: response.id ?? "",

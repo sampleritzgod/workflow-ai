@@ -26,6 +26,7 @@ model User {
   threadMeta          ThreadMeta[]
   snoozes             Snooze[]
   nlCommands          NaturalLanguageCommand[]
+  eventSuggestions    EventSuggestion[]
 }
 
 model Account {
@@ -139,4 +140,29 @@ model NaturalLanguageCommand {
   createdAt       DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+enum EventSuggestionStatus {
+  PENDING
+  CONFIRMED
+  REJECTED
+}
+
+model EventSuggestion {
+  id              String                @id @default(cuid())
+  userId          String
+  gmailThreadId   String
+  status          EventSuggestionStatus @default(PENDING)
+  confidenceScore Int
+  confidenceTier  String
+  eventDraft      Json
+  reason          String?
+  scannedAt       DateTime              @default(now())
+  resolvedAt      DateTime?
+  calendarEventId String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, gmailThreadId])
+  @@index([userId, status])
 }

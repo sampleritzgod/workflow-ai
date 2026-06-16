@@ -1,5 +1,16 @@
 export type PriorityTier = "CRITICAL" | "HIGH" | "MEDIUM" | "LOW";
 
+export interface EventSuggestionSummary {
+  id: string;
+  confidenceScore: number;
+  confidenceTier: "high" | "medium" | "low";
+  title: string;
+  start: string;
+  end: string;
+  location?: string;
+  reason?: string;
+}
+
 export interface EmailThread {
   id: string;
   subject: string;
@@ -13,6 +24,7 @@ export interface EmailThread {
   priorityTier: PriorityTier;
   aiSummary?: string;
   suggestedAction?: string;
+  eventSuggestion?: EventSuggestionSummary;
 }
 
 export interface EmailMessage {

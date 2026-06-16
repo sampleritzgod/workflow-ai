@@ -40,6 +40,15 @@ export default function InboxPage() {
     onReply: () => {},
   });
 
+  const selectedFromList = threads.find((t) => t.id === selectedThreadId);
+  const displayedThread = threadData?.thread
+    ? {
+        ...threadData.thread,
+        eventSuggestion:
+          selectedFromList?.eventSuggestion ?? threadData.thread.eventSuggestion,
+      }
+    : (selectedFromList ?? null);
+
   return (
     <AppShell>
       <TopBar
@@ -63,7 +72,7 @@ export default function InboxPage() {
         </div>
         <div className="flex-1 min-w-0">
           <ThreadDetail
-            thread={threadData?.thread ?? threads.find((t) => t.id === selectedThreadId) ?? null}
+            thread={displayedThread}
             messages={threadData?.messages ?? []}
             isLoading={threadLoading}
             onArchive={handleArchive}

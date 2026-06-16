@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { AiSummaryCard } from "@/components/inbox/ai-summary-card";
+import { AddToCalendarDialog } from "@/components/inbox/add-to-calendar-dialog";
 import type { EmailMessage, EmailThread } from "@/types/email";
 
 interface ThreadDetailProps {
@@ -51,6 +52,11 @@ export function ThreadDetail({
           </p>
         </div>
         <div className="flex items-center gap-1 ml-4 shrink-0">
+          <AddToCalendarDialog
+            thread={thread}
+            threadId={thread.id}
+            eventSuggestion={thread.eventSuggestion}
+          />
           <Button variant="ghost" size="icon-sm" onClick={onArchive} title="Archive (e)">
             <Archive className="h-4 w-4" />
           </Button>

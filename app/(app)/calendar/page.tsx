@@ -26,6 +26,7 @@ export default function CalendarPage() {
     e.preventDefault();
     if (!nlInput.trim()) return;
 
+    console.log("CALENDAR_CREATE_CLICK", { input: nlInput });
     setIsCreating(true);
     setError(null);
 
@@ -35,17 +36,21 @@ export default function CalendarPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ input: nlInput }),
       });
+      console.log("CALENDAR_CREATE_RESPONSE", res.status);
 
       if (!res.ok) {
         const data = await res.json();
+        console.error("CALENDAR_CREATE_ERROR_RESPONSE", data);
         throw new Error(data.error ?? "Failed to create event");
       }
 
       const data = await res.json();
+      console.log("CALENDAR_CREATE_SUCCESS", data);
       setLastCreated(data.event);
       setNlInput("");
       refetch();
     } catch (err) {
+      console.error("CALENDAR_CREATE_EXCEPTION", err);
       setError(err instanceof Error ? err.message : "Failed to create event");
     } finally {
       setIsCreating(false);
