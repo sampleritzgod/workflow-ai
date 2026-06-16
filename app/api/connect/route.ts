@@ -38,7 +38,10 @@ export async function GET(request: NextRequest) {
     });
 
     return response;
-  } catch {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  } catch (error) {
+    console.error("CONNECT_ROUTE_ERROR", error);
+    const message = error instanceof Error ? error.message : String(error);
+    const status = message === "Unauthorized" ? 401 : 500;
+    return NextResponse.json({ error: message }, { status });
   }
 }

@@ -33,8 +33,11 @@ export const authConfig = {
       return token;
     },
     session({ session, token }) {
-      if (session.user && token.id) {
-        session.user.id = token.id as string;
+      if (session.user) {
+        // `token.sub` is the canonical user id in a JWT session and is always
+        // present; `token.id` is our custom claim and may be missing on older
+        // or adapter-issued tokens. Fall back to `sub` so `id` is never undefined.
+        session.user.id = (token.id as string | undefined) ?? token.sub!;
       }
       return session;
     },
