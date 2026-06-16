@@ -1,0 +1,142 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../app/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─── NextAuth models ───────────────────────────────────────────────────────
+
+model User {
+  id              String    @id @default(cuid())
+  name            String?
+  email           String?   @unique
+  emailVerified   DateTime?
+  image           String?
+  corsairTenantId String    @unique @default(cuid())
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  accounts            Account[]
+  sessions            Session[]
+  integrationAccounts IntegrationAccount[]
+  preferences         UserPreferences?
+  threadMeta          ThreadMeta[]
+  snoozes             Snooze[]
+  nlCommands          NaturalLanguageCommand[]
+}
+
+model Account {
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([provider, providerAccountId])
+}
+
+model Session {
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@id([identifier, token])
+}
+
+// ─── FlowMail app models ───────────────────────────────────────────────────
+
+model IntegrationAccount {
+  id           String    @id @default(cuid())
+  userId       String
+  provider     String // "gmail" | "googlecalendar"
+  connectedAt  DateTime  @default(now())
+  lastSyncedAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, provider])
+}
+
+model UserPreferences {
+  id                String  @id @default(cuid())
+  userId            String  @unique
+  defaultSnoozeMins Int     @default(60)
+  showAiSummaries   Boolean @default(true)
+  keyboardLayout    Json?
+  priorityWeights   Json?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+enum PriorityTier {
+  CRITICAL
+  HIGH
+  MEDIUM
+  LOW
+}
+
+model ThreadMeta {
+  id              String        @id @default(cuid())
+  userId          String
+  gmailThreadId   String
+  priorityScore   Int           @default(50)
+  priorityTier    PriorityTier  @default(MEDIUM)
+  category        String?
+  aiSummary       String?       @db.Text
+  suggestedAction String?
+  analyzedAt      DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, gmailThreadId])
+  @@index([userId, priorityScore(sort: Desc)])
+}
+
+model Snooze {
+  id            String   @id @default(cuid())
+  userId        String
+  gmailThreadId String
+  snoozeUntil   DateTime
+  createdAt     DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, gmailThreadId])
+  @@index([userId, snoozeUntil])
+}
+
+enum NLStatus {
+  PARSED
+  CREATED
+  FAILED
+}
+
+model NaturalLanguageCommand {
+  id              String   @id @default(cuid())
+  userId          String
+  rawInput        String
+  parsedPayload   Json
+  calendarEventId String?
+  status          NLStatus @default(PARSED)
+  createdAt       DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
