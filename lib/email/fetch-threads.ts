@@ -143,7 +143,7 @@ export async function fetchCachedInboxPage(
   const decodedCursor = decodeCursor(cursor);
   const cursorDate = decodedCursor ? new Date(decodedCursor.receivedAt) : null;
 
-  const [rows, integration] = await Promise.all([
+  let [rows, integration] = await Promise.all([
     prisma.threadMeta.findMany({
       where: {
         userId,
@@ -169,6 +169,41 @@ export async function fetchCachedInboxPage(
       },
     }),
   ]);
+
+  const initialDbCount = await prisma.threadMeta.count({ where: { userId } });
+  console.info(`[INBOX] Initial DB thread count for user ${userId}: ${initialDbCount}`);
+
+  if (!cursor && rows.length === 0 && integration) {
+    console.info(`[SYNC] DB is empty for user ${userId}. Fetching latest 25 Gmail threads directly...`);
+    try {
+      const syncResult = await syncLatestGmailMetadata(userId);
+      console.info(`[SYNC] Direct synchronous fetch complete. Synced count: ${syncResult.synced}`);
+      
+      const [newRows, newIntegration] = await Promise.all([
+        prisma.threadMeta.findMany({
+          where: {
+            userId,
+            syncedAt: { not: null },
+          },
+          orderBy: [{ receivedAt: "desc" }, { id: "desc" }],
+          take: limit + 1,
+        }),
+        prisma.integrationAccount.findUnique({
+          where: { userId_provider: { userId, provider: "gmail" } },
+          select: {
+            lastSyncedAt: true,
+            lastSyncAttemptAt: true,
+            syncCursor: true,
+          },
+        }),
+      ]);
+      rows = newRows;
+      integration = newIntegration;
+      console.info(`[SYNC] Re-fetched DB rows. New row count: ${rows.length}`);
+    } catch (syncError) {
+      console.error(`[SYNC] Direct synchronous sync failed:`, syncError);
+    }
+  }
 
   const pageRows = rows.slice(0, limit);
   const threadIds = pageRows.map((row) => row.gmailThreadId);
@@ -200,6 +235,8 @@ export async function fetchCachedInboxPage(
     (!freshnessReference ||
       Date.now() - freshnessReference.getTime() > SYNC_FRESHNESS_MS);
   const syncIsRunning = inboxSyncs.has(`${userId}:latest`);
+
+  console.info(`[INBOX] Final inbox thread count returning to client: ${pageRows.length}`);
 
   return {
     threads: pageRows.map((row) =>
@@ -307,6 +344,8 @@ async function runGmailMetadataSync(
     .map((thread: { id?: string }) => thread.id)
     .filter((id: string | undefined): id is string => Boolean(id));
 
+  console.info(`[SYNC] Gmail thread count fetched: ${threadIds.length}`);
+
   const metadata = await mapWithConcurrency(
     threadIds,
     GMAIL_SYNC_CONCURRENCY,
@@ -329,9 +368,10 @@ async function runGmailMetadataSync(
   const syncedAt = new Date();
 
   if (rows.length > 0) {
-    await prisma.$transaction(
-      rows.map((row) =>
-        prisma.threadMeta.upsert({
+    let successCount = 0;
+    await mapWithConcurrency(rows, 5, async (row) => {
+      try {
+        await prisma.threadMeta.upsert({
           where: {
             userId_gmailThreadId: {
               userId,
@@ -355,9 +395,13 @@ async function runGmailMetadataSync(
             priorityTier: row.priorityTier,
             syncedAt,
           },
-        }),
-      ),
-    );
+        });
+        successCount++;
+      } catch (err) {
+        console.error(`[SYNC] Failed to upsert thread ${row.gmailThreadId}:`, err);
+      }
+    });
+    console.info(`[SYNC] Threads inserted/updated in DB: ${successCount}/${rows.length}`);
   }
 
   const nextPageToken = response.nextPageToken ?? null;
