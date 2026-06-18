@@ -1,12 +1,6 @@
 import type { EmailThread, PriorityTier } from "@/types/email";
 import type { PriorityTier as PrismaPriorityTier } from "@/app/generated/prisma/client";
-
-export function scoreToTier(score: number): PriorityTier {
-  if (score >= 80) return "CRITICAL";
-  if (score >= 60) return "HIGH";
-  if (score >= 40) return "MEDIUM";
-  return "LOW";
-}
+import { scoreToTier } from "@/lib/email/priority";
 
 export function prismaTierToApp(tier: PrismaPriorityTier): PriorityTier {
   return tier as PriorityTier;
@@ -15,9 +9,23 @@ export function prismaTierToApp(tier: PrismaPriorityTier): PriorityTier {
 export function extractHeader(
   headers: Array<{ name?: string; value?: string }> | undefined,
   name: string,
-): string {
+): string | undefined {
   const header = headers?.find((h) => h.name?.toLowerCase() === name.toLowerCase());
-  return header?.value ?? "";
+  return header ? (header.value ?? "") : undefined;
+}
+
+export function extractThreadHeader(
+  messages: Array<{ payload?: { headers?: Array<{ name?: string; value?: string }> } }> | undefined,
+  name: string,
+): string | undefined {
+  if (!messages) return undefined;
+
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const value = extractHeader(messages[index].payload?.headers, name);
+    if (value !== undefined) return value;
+  }
+
+  return undefined;
 }
 
 export function parseFromHeader(from: string): { name: string; email: string } {
@@ -76,10 +84,13 @@ export function transformThread(thread: any, meta?: {
   const messages = thread.messages ?? [];
   const latest = messages[messages.length - 1] ?? thread;
   const headers = latest.payload?.headers ?? [];
-  const from = extractHeader(headers, "From");
+  const from = extractThreadHeader(messages, "From") ?? extractHeader(headers, "From") ?? "";
   const { name, email } = parseFromHeader(from);
-  const subject = extractHeader(headers, "Subject") || "(no subject)";
-  const date = extractHeader(headers, "Date") || new Date().toISOString();
+  const subject = extractThreadHeader(messages, "Subject") ?? "(no subject)";
+  const date =
+    latest.internalDate instanceof Date
+      ? latest.internalDate.toISOString()
+      : extractThreadHeader(messages, "Date") ?? new Date().toISOString();
   const labelIds: string[] = latest.labelIds ?? thread.labelIds ?? [];
   const score = meta?.priorityScore ?? 50;
 

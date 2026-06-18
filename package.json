@@ -7,12 +7,14 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "test": "tsx --test tests/**/*.test.ts",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:push": "prisma db push",
     "db:corsair": "node scripts/setup-corsair.mjs",
     "db:event-suggestions": "node scripts/migrate-event-suggestions.mjs",
-    "db:setup": "npm run db:corsair && npm run db:event-suggestions && npm run db:push"
+    "db:inbox-performance": "node scripts/migrate-inbox-performance.mjs",
+    "db:setup": "npm run db:corsair && npm run db:event-suggestions && npm run db:push && npm run db:inbox-performance"
   },
   "dependencies": {
     "@auth/prisma-adapter": "^2.11.2",

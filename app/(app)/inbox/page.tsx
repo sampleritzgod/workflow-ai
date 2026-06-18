@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Sparkles } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
@@ -14,7 +14,13 @@ import { useUiStore } from "@/stores/ui-store";
 
 export default function InboxPage() {
   const queryClient = useQueryClient();
-  const { data: threads = [], isLoading, error } = useInbox();
+  const inbox = useInbox();
+  const threads = useMemo(() => {
+    const byId = new Map(
+      inbox.data?.pages.flatMap((page) => page.threads).map((thread) => [thread.id, thread]),
+    );
+    return Array.from(byId.values());
+  }, [inbox.data]);
   const selectedThreadId = useUiStore((s) => s.selectedThreadId);
   const selectThread = useUiStore((s) => s.selectThread);
 
@@ -64,10 +70,14 @@ export default function InboxPage() {
         <div className="w-80 shrink-0 border-r border-border flex flex-col min-h-0">
           <ThreadList
             threads={threads}
-            isLoading={isLoading}
+            isLoading={inbox.isLoading}
+            isSyncing={Boolean(inbox.data?.pages[0]?.syncing)}
+            hasNextPage={inbox.hasNextPage}
+            isFetchingNextPage={inbox.isFetchingNextPage}
+            onLoadMore={() => void inbox.fetchNextPage()}
             selectedId={selectedThreadId}
             onSelect={selectThread}
-            error={error?.message}
+            error={inbox.error?.message}
           />
         </div>
         <div className="flex-1 min-w-0">

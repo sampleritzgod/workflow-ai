@@ -72,6 +72,14 @@ export function ThreadDetail({
       <AiSummaryCard thread={thread} />
 
       <ScrollArea className="flex-1 px-6 pb-6">
+        {isLoading && messages.length === 0 && (
+          <div className="flex flex-col gap-3 pt-6">
+            <Skeleton className="h-4 w-1/4" />
+            <Skeleton className="h-24 w-full" />
+            <Skeleton className="h-4 w-1/3" />
+            <Skeleton className="h-32 w-full" />
+          </div>
+        )}
         {messages.map((msg) => {
           let formattedDate = msg.date;
           try {

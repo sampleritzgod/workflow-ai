@@ -37,6 +37,13 @@ export interface EmailMessage {
   date: string;
 }
 
+export interface InboxPage {
+  threads: EmailThread[];
+  nextCursor: string | null;
+  hasMore: boolean;
+  syncing: boolean;
+}
+
 export interface IntegrationStatus {
   gmail: boolean;
   googlecalendar: boolean;

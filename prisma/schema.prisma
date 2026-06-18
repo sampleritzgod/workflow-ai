@@ -65,11 +65,14 @@ model VerificationToken {
 // ─── FlowMail app models ───────────────────────────────────────────────────
 
 model IntegrationAccount {
-  id           String    @id @default(cuid())
-  userId       String
-  provider     String // "gmail" | "googlecalendar"
-  connectedAt  DateTime  @default(now())
-  lastSyncedAt DateTime?
+  id                String    @id @default(cuid())
+  userId            String
+  provider          String // "gmail" | "googlecalendar"
+  connectedAt       DateTime  @default(now())
+  lastSyncedAt      DateTime?
+  lastSyncAttemptAt DateTime?
+  syncCursor        String?   @db.Text
+  syncComplete      Boolean   @default(false)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -95,20 +98,30 @@ enum PriorityTier {
 }
 
 model ThreadMeta {
-  id              String        @id @default(cuid())
+  id              String       @id @default(cuid())
   userId          String
   gmailThreadId   String
-  priorityScore   Int           @default(50)
-  priorityTier    PriorityTier  @default(MEDIUM)
+  subject         String       @default("")
+  sender          String       @default("")
+  senderEmail     String       @default("")
+  snippet         String       @default("") @db.Text
+  receivedAt      DateTime     @default(now())
+  unread          Boolean      @default(false)
+  labelIds        String[]     @default([])
+  priorityScore   Int          @default(50)
+  priorityTier    PriorityTier @default(MEDIUM)
   category        String?
-  aiSummary       String?       @db.Text
+  aiSummary       String?      @db.Text
   suggestedAction String?
   analyzedAt      DateTime?
+  syncedAt        DateTime?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, gmailThreadId])
-  @@index([userId, priorityScore(sort: Desc)])
+  @@index([gmailThreadId])
+  @@index([userId, receivedAt(sort: Desc), id])
+  @@index([userId, priorityScore(sort: Desc), receivedAt(sort: Desc)])
 }
 
 model Snooze {

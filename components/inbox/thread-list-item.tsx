@@ -25,7 +25,7 @@ export function ThreadListItem({ thread, isSelected, onClick }: ThreadListItemPr
       type="button"
       onClick={onClick}
       className={cn(
-        "w-full text-left px-4 py-3 border-b border-border transition-colors",
+        "h-24 w-full overflow-hidden text-left px-4 py-3 border-b border-border transition-colors",
         isSelected ? "bg-accent" : "hover:bg-accent/50",
         thread.unread && "font-medium",
       )}

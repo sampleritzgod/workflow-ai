@@ -1,65 +1,83 @@
-import { scoreToTier } from "@/lib/email/transform";
 import { prisma } from "@/lib/db/prisma";
-import type { PriorityTier } from "@/types/email";
+import { scoreThreadPriority } from "@/lib/email/priority";
 
-interface ThreadInput {
+export interface ThreadInput {
   id: string;
   subject: string;
   snippet: string;
   from: string;
 }
 
-function heuristicScore(thread: ThreadInput): { score: number; tier: PriorityTier; summary: string; action: string } {
-  const text = `${thread.subject} ${thread.snippet} ${thread.from}`.toLowerCase();
-  let score = 50;
+export async function analyzeThreadsForUser(
+  userId: string,
+  threads: ThreadInput[],
+  options: { force?: boolean } = {},
+) {
+  const analyzedAt = new Date();
 
-  if (text.includes("urgent") || text.includes("asap") || text.includes("immediately")) score += 25;
-  if (text.includes("invoice") || text.includes("payment") || text.includes("deadline")) score += 15;
-  if (text.includes("meeting") || text.includes("calendar") || text.includes("schedule")) score += 10;
-  if (text.includes("newsletter") || text.includes("unsubscribe") || text.includes("promo")) score -= 20;
-  if (text.includes("noreply") || text.includes("no-reply")) score -= 10;
+  return prisma.$transaction(
+    threads.map((thread) => {
+      const { score, tier, summary, action } = scoreThreadPriority(thread);
+      const data = {
+        priorityScore: score,
+        priorityTier: tier,
+        aiSummary: summary,
+        suggestedAction: action,
+        analyzedAt,
+      };
 
-  score = Math.max(0, Math.min(100, score));
-  const tier = scoreToTier(score);
-
-  let summary = thread.snippet.slice(0, 120);
-  let action = "review";
-
-  if (tier === "CRITICAL" || tier === "HIGH") action = "reply";
-  if (text.includes("meeting")) action = "schedule";
-  if (text.includes("newsletter")) action = "archive";
-
-  return { score, tier, summary, action };
+      return prisma.threadMeta.upsert({
+        where: { userId_gmailThreadId: { userId, gmailThreadId: thread.id } },
+        create: {
+          userId,
+          gmailThreadId: thread.id,
+          subject: thread.subject,
+          sender: thread.from,
+          snippet: thread.snippet,
+          ...data,
+        },
+        update: options.force
+          ? data
+          : {
+              priorityScore: score,
+              priorityTier: tier,
+              aiSummary: summary,
+              suggestedAction: action,
+              analyzedAt,
+            },
+      });
+    }),
+  );
 }
 
-export async function analyzeThreadsForUser(userId: string, threads: ThreadInput[]) {
-  const results = [];
+export async function getAnalysisCandidates(userId: string, limit = 25): Promise<ThreadInput[]> {
+  const rows = await prisma.threadMeta.findMany({
+    where: { userId, analyzedAt: null },
+    orderBy: [{ receivedAt: "desc" }, { id: "desc" }],
+    take: limit,
+    select: {
+      gmailThreadId: true,
+      subject: true,
+      snippet: true,
+      sender: true,
+    },
+  });
 
-  for (const thread of threads) {
-    const { score, tier, summary, action } = heuristicScore(thread);
+  return rows.map((row) => ({
+    id: row.gmailThreadId,
+    subject: row.subject,
+    snippet: row.snippet,
+    from: row.sender,
+  }));
+}
 
-    const meta = await prisma.threadMeta.upsert({
-      where: { userId_gmailThreadId: { userId, gmailThreadId: thread.id } },
-      create: {
-        userId,
-        gmailThreadId: thread.id,
-        priorityScore: score,
-        priorityTier: tier,
-        aiSummary: summary,
-        suggestedAction: action,
-        analyzedAt: new Date(),
-      },
-      update: {
-        priorityScore: score,
-        priorityTier: tier,
-        aiSummary: summary,
-        suggestedAction: action,
-        analyzedAt: new Date(),
-      },
-    });
+export async function analyzeThreadIfNeeded(userId: string, thread: ThreadInput) {
+  const existing = await prisma.threadMeta.findUnique({
+    where: { userId_gmailThreadId: { userId, gmailThreadId: thread.id } },
+    select: { analyzedAt: true },
+  });
 
-    results.push(meta);
-  }
-
-  return results;
+  if (existing?.analyzedAt) return null;
+  const [result] = await analyzeThreadsForUser(userId, [thread]);
+  return result;
 }

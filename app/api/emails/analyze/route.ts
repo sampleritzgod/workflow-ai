@@ -1,24 +1,24 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth/session";
-import { fetchPriorityThreads } from "@/lib/email/fetch-threads";
-import { analyzeThreadsForUser } from "@/lib/ai/prioritize";
+import {
+  analyzeThreadsForUser,
+  getAnalysisCandidates,
+} from "@/lib/ai/prioritize";
 
 export async function POST() {
   try {
     const user = await requireUser();
-    const threads = await fetchPriorityThreads(user.id);
+    const candidates = await getAnalysisCandidates(user.id, 25);
 
-    const results = await analyzeThreadsForUser(
-      user.id,
-      threads.map((t) => ({
-        id: t.id,
-        subject: t.subject,
-        snippet: t.snippet,
-        from: t.from,
-      })),
-    );
+    after(async () => {
+      try {
+        await analyzeThreadsForUser(user.id, candidates);
+      } catch (error) {
+        console.error("BACKGROUND_EMAIL_ANALYSIS_FAILED", error);
+      }
+    });
 
-    return NextResponse.json({ analyzed: results.length });
+    return NextResponse.json({ queued: candidates.length }, { status: 202 });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Analysis failed";
     const status = message === "Unauthorized" ? 401 : 500;

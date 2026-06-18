@@ -1,22 +1,31 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
-import type { EmailThread } from "@/types/email";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import type { InfiniteData } from "@tanstack/react-query";
+import type { InboxPage } from "@/types/email";
 
-async function fetchPriorityThreads(): Promise<EmailThread[]> {
-  const res = await fetch("/api/emails/priority");
+async function fetchInboxPage(cursor: string | null): Promise<InboxPage> {
+  const params = new URLSearchParams();
+  if (cursor) params.set("cursor", cursor);
+  const query = params.size > 0 ? `?${params.toString()}` : "";
+  const res = await fetch(`/api/emails/priority${query}`);
   if (!res.ok) {
     const data = await res.json();
     throw new Error(data.error ?? "Failed to load inbox");
   }
-  const data = await res.json();
-  return data.threads;
+  return res.json();
 }
 
 export function useInbox() {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: ["emails", "priority"],
-    queryFn: fetchPriorityThreads,
+    queryFn: ({ pageParam }) => fetchInboxPage(pageParam),
+    initialPageParam: null as string | null,
+    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+    refetchInterval: (query) => {
+      const data = query.state.data as InfiniteData<InboxPage> | undefined;
+      return data?.pages[0]?.syncing ? 1_000 : false;
+    },
   });
 }
 
@@ -29,6 +38,7 @@ export function useThread(threadId: string | null) {
       return res.json();
     },
     enabled: !!threadId,
+    staleTime: 5 * 60_000,
   });
 }
 
